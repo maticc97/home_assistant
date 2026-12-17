@@ -27,6 +27,18 @@ tar -C data -czf "$DEST/mealie-data.tgz" mealie
 tar -C data -czf "$DEST/paperless-data.tgz" paperless
 tar -czf "$DEST/config.tgz" docker-compose.yml .env.example homepage/config
 
+# Home Assistant: konfiguracija in prijava v Tuya, brez zgodovine senzorjev (zbirka
+# home-assistant_v2.db) in dnevnikov. HA teče kot root, zato kopijo naredi kontejner sam.
+# Če HA ne teče, se kopija samo preskoči z opozorilom: posodobitev zaradi tega ne obstane.
+if docker compose exec -T homeassistant tar -czf - -C /config \
+  --exclude='*home-assistant_v2.db*' --exclude='*.log*' . > "$DEST/homeassistant-config.tgz" \
+  && [[ -s "$DEST/homeassistant-config.tgz" ]]; then
+  :
+else
+  echo "$(date -Is) kopija Home Assistanta ni uspela (kontejner ne teče?)" >&2
+  rm -f "$DEST/homeassistant-config.tgz"
+fi
+
 # Obdrži zadnjih 30 dni
 find "$NAS_MOUNT/backup" -mindepth 1 -maxdepth 1 -type d -mtime +30 -print0 | xargs -0 -r rm -rf --
 

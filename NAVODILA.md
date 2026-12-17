@@ -1,6 +1,6 @@
 # Navodila: postavitev in nadaljnje delo
 
-Vse na enem mestu: kako postaviš domači portal na nov VM, kako ga povežeš s Home Assistantom, ki ga že imaš, kako ga posodabljaš in kako ga z mojo (Claudovo) pomočjo naprej spreminjaš.
+Vse na enem mestu: kako postaviš domači portal na nov VM, kako zraven postaviš Home Assistant, ki potegne naprave iz Smart Life, kako ga posodabljaš in kako ga z mojo (Claudovo) pomočjo naprej spreminjaš.
 
 **Kazalo**
 
@@ -9,7 +9,7 @@ Vse na enem mestu: kako postaviš domači portal na nov VM, kako ga povežeš s 
 3. [VM in Synology](#3-vm-in-synology)
 4. [Zagon na VM](#4-zagon-na-vm)
 5. [Prvi koraki v aplikacijah](#5-prvi-koraki-v-aplikacijah)
-6. [Povezava s Home Assistantom](#6-povezava-s-home-assistantom)
+6. [Home Assistant (Smart Life) in povezave](#6-home-assistant-smart-life-in-povezave)
 7. [Kopije podatkov](#7-kopije-podatkov)
 8. [Posodabljanje](#8-posodabljanje)
 9. [Delo s Claudom: kako naprej spreminjaš kodo](#9-delo-s-claudom-kako-naprej-spreminjaš-kodo)
@@ -25,11 +25,11 @@ Vse na enem mestu: kako postaviš domači portal na nov VM, kako ga povežeš s 
 | Homepage | `:3000` | vstopna stran za naju z ženo (v slovenščini) | `homepage/config/` |
 | Mealie | `:9925` | recepti, nakupovalni seznam, načrt obrokov | baza in slike lokalno (`data/`) |
 | Paperless-ngx | `:8000` | računi, pogodbe, garancije (OCR, iskanje) | dokumenti na Synologyju (NFS), baza lokalno |
-| Home Assistant | že imaš | luči, senzorji, IR paneli | ostane, kjer je |
+| Home Assistant | `:8123` | luči in senzorji iz Smart Life (Tuya, prek oblaka) | konfiguracija lokalno (`data/homeassistant`) |
 
 Zakaj baze niso na Synologyju: Postgres in indeksi na NFS-ju se radi pokvarijo ali so počasni. Baze so zato lokalno na VM, dokumenti so na NAS-u, `scripts/backup.sh` pa vsako noč skopira baze na NAS.
 
-Verzije so pripete v `docker-compose.yml`: Homepage v2.10.0, Mealie v3.33.0, Paperless-ngx 3.3.4. Nove predlaga Dependabot, ti jih potrdiš.
+Verzije so pripete v `docker-compose.yml`: Homepage v2.10.0, Home Assistant 2026.12.2, Mealie v3.33.0, Paperless-ngx 3.3.4. Nove predlaga Dependabot, ti jih potrdiš.
 
 Pot spremembe, ko kaj spreminjaš ali dodajaš:
 
@@ -93,7 +93,7 @@ Ker je repozitorij zaseben, `git clone` in `git push` zahtevata prijavo v GitHub
 
 ### 3.1 VM
 
-- Ubuntu Server 24.04, 2 vCPU, 4 GB RAM (Paperless OCR rad vzame več), 40 GB thin disk.
+- Ubuntu Server 24.04, 2 vCPU, 6 GB RAM (4 GB je spodnja meja: Paperless OCR in Home Assistant rada vzameta več), 40 GB thin disk.
 - Mreža: VLAN 40, kjer je Synology (NFS brez usmerjanja). Fiksni IP, v paketu je primer `192.168.40.101`. Preveri, da je prost.
 
 ### 3.2 Synology (NFS)
@@ -157,8 +157,10 @@ git clone git@github-home-apps:maticc97/home_assistant.git /opt/home-apps   # ob
 cd /opt/home-apps
 
 cp .env.example .env
-nano .env                       # IP-ji, gesla, HA_URL
-openssl rand -base64 48         # rezultat vpiši v PAPERLESS_SECRET_KEY
+IP=$(hostname -I | awk '{print $1}'); echo "IP: $IP"     # preveri, da je to IP tega VM
+sed -i "s|^VM_IP=.*|VM_IP=$IP|; s|^HOMEPAGE_ALLOWED_HOSTS=.*|HOMEPAGE_ALLOWED_HOSTS=$IP:3000|; s|^MEALIE_URL=.*|MEALIE_URL=http://$IP:9925|; s|^PAPERLESS_URL=.*|PAPERLESS_URL=http://$IP:8000|; s|^HA_URL=.*|HA_URL=http://$IP:8123|" .env
+sed -i "s|^MEALIE_DB_PASSWORD=.*|MEALIE_DB_PASSWORD=$(openssl rand -hex 16)|; s|^PAPERLESS_DB_PASSWORD=.*|PAPERLESS_DB_PASSWORD=$(openssl rand -hex 16)|; s|^PAPERLESS_SECRET_KEY=.*|PAPERLESS_SECRET_KEY=$(openssl rand -base64 48 | tr -d '/+=\n')|" .env
+nano .env                       # samo PAPERLESS_ADMIN_PASSWORD; preveri NAS_MOUNT
 
 docker compose up -d
 docker compose ps               # Paperless potrebuje 1 do 2 minuti
@@ -175,23 +177,50 @@ Ne poganjaj `chmod` na skriptah v tej mapi: Git bi spremembo videl kot neshranje
 ## 5. Prvi koraki v aplikacijah
 
 - **Homepage** (`http://IP:3000`): vmesnik je v slovenščini. Prevod je v slikah Homepage in je preveden približno 45 % nizov, zato je ponekod še angleška beseda (npr. *Total* pri Paperlessu). Imena ploščic in opisi so tvoji in so v slovenščini.
+- **Home Assistant** (`http://IP:8123`): prvi zagon traja 1 do 2 minuti, nato ustvariš uporabnika in dodaš Smart Life naprave (poglavje 6A in 6B).
 - **Mealie** (`http://IP:9925`): prijava `changeme@example.com` / `MyPassword`, takoj spremeni e-pošto in geslo. Ženi ustvari račun pod Nastavitve > Uporabniki. Registracija je izklopljena.
 - **Paperless** (`http://IP:8000`): prijava z `PAPERLESS_ADMIN_USER` iz `.env`. Dodaj še ženin račun. OCR je nastavljen na slovenščino in angleščino.
 - **Uvoz dokumentov:** PDF ali sliko odloži v `home-apps/paperless/consume` na Synologyju (iz iPhona: Datoteke > Poveži s strežnikom > `smb://IP-Synologyja`). Paperless jo v 30 sekundah prebere, prepozna in prestavi v `media/`.
-- **Žetona:** v Mealie in Paperless ustvari API žeton (glej poglavje 6) in ga vpiši v `.env`, nato `docker compose up -d`.
+- **Žetoni:** v Home Assistantu, Mealie in Paperlessu ustvari API žeton (glej poglavje 6C, 6D in 6E) in ga vpiši v `.env`, nato `docker compose up -d`.
 
 ---
 
-## 6. Povezava s Home Assistantom
+## 6. Home Assistant (Smart Life) in povezave
 
-### A) Home Assistant v portalu (Homepage)
+Vse pametne naprave imaš v aplikaciji Smart Life. Ta živi v Tuya oblaku, zato nima strežnika ali IP-ja, s katerim bi se lahko povezal portal. Home Assistant (kontejner v tem paketu) potegne naprave iz tvojega Smart Life računa in jih ponudi portalu ter aplikaciji Home Assistant. Smart Life ostane, kot je: naprave lahko še naprej upravljaš tudi v njem.
 
-1. V HA odpri svoj profil (spodaj levo) > zavihek *Varnost* > *Dolgoživi dostopni žetoni* > Ustvari žeton. Kopiraj ga takoj, pozneje se ne pokaže več.
-2. V `.env` nastavi `HA_URL` (npr. `http://IP-HA:8123`) in `HA_TOKEN`.
-3. `docker compose up -d homepage`. Ploščica prikaže, koliko luči in stikal je prižganih ter kdo je doma.
+### A) Prvi zagon Home Assistanta
+
+1. Po `docker compose up -d` odpri `http://IP-VM:8123`. Prvi zagon traja 1 do 2 minuti, do takrat stran ne odgovarja.
+2. Ustvari uporabnika (to je tvoj skrbniški račun), vpiši ime doma, lokacijo, metrične enote in časovni pas Europe/Ljubljana.
+3. Jezik: klikni svoje ime spodaj levo in izberi slovenščino.
+4. Ženi dodaj račun: Nastavitve > Osebe > Dodaj osebo, z omogočeno prijavo.
+
+### B) Naprave iz Smart Life v Home Assistantu (Tuya)
+
+Po [dokumentaciji](https://www.home-assistant.io/integrations/tuya/) se prijaviš s QR kodo. Razvijalskega računa na iot.tuya.com ne potrebuješ.
+
+1. V aplikaciji Smart Life: *Me* > zobnik > *Account and Security*. Na dnu je **User Code**, ki ga potrebuješ v naslednjem koraku.
+2. V HA: Nastavitve > Naprave in storitve > Dodaj integracijo > **Tuya**. Vpiši User Code.
+3. HA pokaže QR kodo. Odpri jo na računalniku, v Smart Life pa tapni **+** ali *Add Device*, izberi *Scan* in skeniraj kodo.
+4. Naprave se pojavijo pod Naprave in storitve. Ko v Smart Life dodaš novo napravo, jo v HA dobiš z *Ponovno naloži* v meniju (tri pike) pri integraciji Tuya.
+
+Omejitve (iz iste dokumentacije):
+
+- **Samo oblak.** Če internet ne dela, HA teh naprav ne vidi in jih ne upravlja. Naprave se neposredno ne pogovarjajo z VM, zato zanje v požarnem zidu ni treba nič nastavljati.
+- **Platformi *lock* in *remote* nista podprti.** Če imaš IR daljince (Tuya IR hub), jih prek HA ne boš upravljal. Infrardeči grelni paneli na pametnih vtičnicah ali termostatih se običajno pokažejo kot stikala ali klimatske naprave.
+- **Bluetooth naprave**, parirane neposredno na telefon, so lahko nedosegljive; potrebujejo Tuya Bluetooth ali večmodni prehod.
+- **Manjkajo lahko posamezne funkcije:** HA bere samo podatke, ki jih izpostavi Tuya SDK.
+- **Ponovna prijava:** po spremembi Tuyinih pogojev HA zahteva novo prijavo. Pogoje sprejmeš na iot.tuya.com, nato QR prijavo ponoviš.
+
+### C) Home Assistant v portalu (Homepage)
+
+1. V HA odpri svoj profil (klik na ime spodaj levo) > zavihek *Varnost* > *Dolgoživi dostopni žetoni* > Ustvari žeton, npr. z imenom `Homepage`. Kopiraj ga takoj, pozneje se ne pokaže več.
+2. Na VM: `nano .env` in vpiši `HA_TOKEN=`. `HA_URL` je že `http://IP-VM:8123`.
+3. `docker compose up -d homepage`. Ploščica prikaže, koliko luči in stikal je prižganih ter kdo je doma. Števec *Ljudje doma* je 0, dokler oseba v HA nima naprave za sledenje (npr. aplikacije Home Assistant na telefonu).
 4. Za svoje senzorje v `homepage/config/services.yaml` zamenjaj vrstico `fields` z blokom `custom` in vpiši svoje `entity_id` (največ 4). Ko je `fields` nastavljen, `custom` ne deluje, zato izbereš eno ali drugo. To je dobra prva naloga za Claudea (poglavje 9).
 
-### B) Mealie v Home Assistantu
+### D) Mealie v Home Assistantu
 
 Home Assistant ima vgrajeno integracijo za Mealie (zahteva Mealie 3.2.0 ali novejši, v paketu je 3.33.0).
 
@@ -199,32 +228,61 @@ Home Assistant ima vgrajeno integracijo za Mealie (zahteva Mealie 3.2.0 ali nove
 2. HA: Nastavitve > Naprave in storitve > Dodaj integracijo > **Mealie**. Vpiši `http://IP-VM:9925` in žeton.
 3. Dobiš: nakupovalni seznam kot HA to-do entiteto (osvežuje se na 5 minut), koledar obrokov in senzorje. Primer kartic je v `ha/dashboard-snippet.yaml` (imena entitet so primer, pravi najdeš v Nastavitve > Naprave in storitve > Entitete).
 
-### C) Paperless
+### E) Paperless
 
 Za Paperless v HA ni uradne integracije. V Homepageu je vključen s števcema *skupaj* in *prejeto*: ustvari žeton v Paperlessu (Moj profil > *API Auth Token*) in ga vpiši v `PAPERLESS_API_TOKEN`.
 
-### D) Požarni zid (ER-X)
+### F) Požarni zid (ER-X)
 
-| Od | Do | Vrata | Zakaj |
-|---|---|---|---|
-| tvoj WiFi in ženin telefon | VM | 3000, 9925, 8000 | portal, Mealie, Paperless |
-| VM | Home Assistant | 8123 | Homepage widget |
-| Home Assistant | VM | 9925 | integracija Mealie |
-| VM | internet | 443 | prenos slik (Docker Hub, ghcr.io) in GitHub |
+Pregledal sem izvoz tvojega ER-X z dne 15. 10. 2026. Predpostavka je nov VM v VLAN 40 (primer `192.168.40.101`), kjer je tudi Synology. Home Assistant teče na istem VM, zato med njim in portalom ni nobene povezave prek požarnega zidu.
 
-Če je HA v drugem VLAN-u kot VM, mora biti to pravilo izrecno dovoljeno v obe smeri, kot je v tabeli.
+| Povezava | Že dovoljeno? | Zakaj |
+|---|---|---|
+| VLAN 10 (WiFi, telefona) → VM, TCP 3000, 9925, 8000, 8123 | da | na VLAN 10 in 40 ni pravil, ki bi to blokirala |
+| VM → internet (443, GitHub 22, DNS, Tuya oblak) | da | VLAN 40 nima pravil, NAT masquerade je na `pppoe0` |
+| VM ↔ Synology (NFS 2049) | da | oba sta v VLAN 40, ni usmerjanja |
+| OpenVPN odjemalci → VM | da | `vtun0` nima pravil, pot `192.168.0.0/16` se potisne odjemalcem |
+| Home Assistant ↔ portal | ni potrebno | oba teče na istem VM |
+| Pametne naprave (VLAN 20) ↔ Home Assistant | ni potrebno | Tuya integracija govori samo z oblakom |
+| **Proxy (DMZ) → VM, 9925, 8000, 8123** | **ne** | `DMZ_IN` pravilo 10 pozna samo `192.168.40.100`, pravilo 50 blokira ostalo v LAN; samo če storitev izpostaviš od zunaj |
 
-### E) Na telefonu
+Če izpostaviš storitev prek proxyja, dodaj v ER-X pravilo (številka mora biti pod 50). Vpiši samo vrata, ki jih res izpostavljaš:
+
+```
+configure
+set firewall name DMZ_IN rule 15 action accept
+set firewall name DMZ_IN rule 15 description "Proxy to home portal VM"
+set firewall name DMZ_IN rule 15 protocol tcp
+set firewall name DMZ_IN rule 15 source address 172.17.70.10
+set firewall name DMZ_IN rule 15 destination address 192.168.40.101
+set firewall name DMZ_IN rule 15 destination port 9925,8000,8123
+set firewall name DMZ_IN rule 15 log disable
+commit ; save
+```
+
+Za dostop do Home Assistanta od zunaj je najvarnejši OpenVPN, ki ga že imaš. Če ga vseeno izpostaviš prek nginx proxyja, mora HA proxy poznati, sicer vrne napako 400. V `data/homeassistant/configuration.yaml` (datoteka je v lasti root, zato `sudo nano`) dodaj:
+
+```yaml
+http:
+  use_x_forwarded_for: true
+  trusted_proxies:
+    - 172.17.70.10
+```
+
+Nato `docker compose restart homeassistant`. Proxy mora podpirati tudi WebSocket (glavi `Upgrade` in `Connection`). Pravil `IoT_IN` (5 in 6) iz Excela `FW-pravila-ER-X.xlsx` ne potrebuješ: namenjena sta bila Home Assistantu v VLAN 20, ta pa zdaj teče na istem VM.
+
+### G) Na telefonu
 
 - Safari > odpri `http://IP-VM:3000` > Deli > *Dodaj na začetni zaslon*. To je vajin skupni portal.
-- Za upravljanje luči in IR panelov uporabljata uradno aplikacijo Home Assistant (vsak svoj račun).
+- Aplikacija Home Assistant, ki jo že imaš na iPhonu, potrebuje strežnik: dodaj ga z naslovom `http://IP-VM:8123`. Doma, v WiFi VLAN 10, deluje takoj. Zunaj doma deluje prek OpenVPN ali, če HA izpostaviš prek proxyja, prek njegovega naslova.
+- Smart Life ostane za upravljanje naprav, kot je bil.
 
 ### Prototip in prava orodja
 
 | V prototipu | V resnici |
 |---|---|
 | Domov | Homepage |
-| Pametni dom | Home Assistant (aplikacija) in ploščica v Homepageu |
+| Pametni dom | Home Assistant (aplikacija) in ploščica v Homepageu; naprave ostanejo v Smart Life |
 | Nakupovanje | Mealie nakupovalni seznam, viden tudi v HA |
 | Opravila | HA *Local To-do* (glej `ha/dashboard-snippet.yaml`) |
 | Recepti | Mealie |
@@ -243,6 +301,8 @@ crontab -e
 
 Kopije baz in nastavitev so v `home-apps/backup/<datum>` na Synologyju in se hranijo 30 dni. Mapo `home-apps` vključi še v Hyper Backup ali posnetke na Synologyju.
 
+Kopija Home Assistanta (`homeassistant-config.tgz`) vsebuje nastavitve, naprave in prijavo v Tuya, ne pa zgodovine senzorjev. Ker so v njej žetoni, mapo `backup` varuj enako kot `.env`. Če HA ne teče, se kopija preskoči z opozorilom v dnevniku, ostale kopije se naredijo.
+
 **`.env` ni v Gitu** in je samo na VM. Shrani si ga še v upravljalnik gesel: če se VM pokvari, so v njem gesla baz, `PAPERLESS_SECRET_KEY` in API žetoni.
 
 ---
@@ -252,7 +312,7 @@ Kopije baz in nastavitev so v `home-apps/backup/<datum>` na Synologyju in se hra
 ### A) Izšla je nova verzija (najpogostejše)
 
 1. Dobiš e-pošto o PR-ju od Dependabota, npr. "Bump mealie from v3.33.0 to v3.34.0".
-2. Preberi opombe ob izdaji, ker imata Mealie in Paperless občasno ročne korake ([Mealie](https://github.com/mealie-recipes/mealie/releases), [Paperless-ngx](https://github.com/paperless-ngx/paperless-ngx/releases), [Homepage](https://github.com/gethomepage/homepage/releases)). Lahko me vprašaš, naj jih prebere in poda povzetek (poglavje 9).
+2. Preberi opombe ob izdaji, ker imata Mealie in Paperless občasno ročne korake ([Mealie](https://github.com/mealie-recipes/mealie/releases), [Paperless-ngx](https://github.com/paperless-ngx/paperless-ngx/releases), [Homepage](https://github.com/gethomepage/homepage/releases), [Home Assistant](https://www.home-assistant.io/blog/categories/release-notes/)). Lahko me vprašaš, naj jih prebere in poda povzetek (poglavje 9).
 3. Če je preverjanje zeleno in je vse v redu, klikni *Merge pull request*.
 4. Na VM: `cd /opt/home-apps && ./scripts/deploy.sh`
 
@@ -282,6 +342,7 @@ To je varno, ker se uporabi samo to, kar si ti združil v `main`: Dependabot sam
 ### Pozor pri nadgradnjah
 
 - **Mealie in Paperless:** pred vsako posodobitvijo preberi opombe ob izdaji. Paperless v3 je na primer zahteval prehod prek 2.20.15 in preimenoval nekaj nastavitev.
+- **Home Assistant:** nova izdaja izide vsak mesec in včasih odstrani ali spremeni integracije (razdelek *Breaking changes* v opombah ob izdaji). Po nadgradnji HA lahko spremeni svojo zgodovinsko bazo, stara verzija je potem ne zna več odpreti. Če se to zgodi, izbriši `data/homeassistant/home-assistant_v2.db*` (izgubiš samo zgodovino senzorjev) ali obnovi nastavitve iz `homeassistant-config.tgz`.
 - **Postgres:** ostane na `17`. Za skok na novo glavno verzijo naredi dump, zamenjaj sliko in obnovi dump; samo `pull` ne zadošča.
 - **Samodejna posodobitev vseh slik (Watchtower in podobno) ni priporočljiva:** Mealie in Paperless imata verzije z ročnimi koraki, in če bi se sama nadgradila čez tak skok, bi ostal pokvarjen kontejner in baza z novo shemo.
 
@@ -380,6 +441,9 @@ Ne preveri, ali Homepage, Mealie ali Paperless po spremembi res delujejo. To vid
 - **Paperless ne prebere nove datoteke:** počakaj 30 sekund. Če ne gre, `docker compose logs paperless` in preveri pravice v mapi `consume`.
 - **Paperless vrne 403 pri prijavi za proxyjem:** odkomentiraj `PAPERLESS_TRUSTED_PROXIES` v `docker-compose.yml` in vpiši IP proxyja.
 - **Widget v Homepageu kaže napako:** žeton v `.env` je prazen ali napačen. Po popravku `docker compose up -d homepage`.
+- **Home Assistant se ne odpre na `:8123`:** prvi zagon traja 1 do 2 minuti. Če še vedno ne, `docker compose logs --tail 100 homeassistant`.
+- **Tuya: HA zahteva ponovno prijavo ali naprave so nedosegljive:** sprejmi nove pogoje na iot.tuya.com in QR prijavo ponovi (poglavje 6B). Nova naprava iz Smart Life se v HA pokaže po *Ponovno naloži* pri integraciji Tuya.
+- **HA za proxyjem vrne 400 Bad Request:** dodaj blok `http:` iz poglavja 6F v `data/homeassistant/configuration.yaml` in `docker compose restart homeassistant`.
 - **`deploy.sh`: "V mapi so lokalne neshranjene spremembe":** na VM si kaj spremenil neposredno v sledeči datoteki. Poglej `git status`; spremembo vrni (`git checkout -- datoteka`) ali jo prestavi v repozitorij prek PR-ja.
 - **`deploy.sh`: "Permission denied":** zaženi `bash scripts/deploy.sh`, trajno pa na računalniku `git update-index --chmod=+x scripts/deploy.sh scripts/backup.sh scripts/check.sh`, commit in push.
 - **Prijava v portal:** Homepage v2 ima neobvezno vgrajeno prijavo (`HOMEPAGE_AUTH_ENABLED`), privzeto ni vklopljena. Če jo želiš, glej dokumentacijo Homepage ali me prosi, da jo dodam.
@@ -390,5 +454,5 @@ Ne preveri, ali Homepage, Mealie ali Paperless po spremembi res delujejo. To vid
 
 - [Homepage: nastavitve](https://gethomepage.dev/configs/settings/) in [widgeti](https://gethomepage.dev/widgets/)
 - [Mealie](https://docs.mealie.io/) · [Paperless-ngx](https://docs.paperless-ngx.com/)
-- [Home Assistant: integracija Mealie](https://www.home-assistant.io/integrations/mealie/)
+- [Home Assistant: integracija Tuya](https://www.home-assistant.io/integrations/tuya/) · [integracija Mealie](https://www.home-assistant.io/integrations/mealie/) · [namestitev v Dockerju](https://www.home-assistant.io/installation/linux/#install-home-assistant-container)
 - [Claude Code: hiter začetek](https://code.claude.com/docs/en/quickstart) · [Claude Code v oblaku](https://code.claude.com/docs/en/web-quickstart) · [CLAUDE.md](https://code.claude.com/docs/en/memory) · [dovoljenja](https://code.claude.com/docs/en/permissions)
