@@ -1,0 +1,21 @@
+---
+- greeting:
+    text_size: xl
+    text: Naš dom
+
+- datetime:
+    text_size: xl
+    locale: sl-SI
+    format:
+      dateStyle: long
+      timeStyle: short
+      hour12: false
+
+# Vreme: popravi koordinate za svojo lokacijo.
+- openmeteo:
+    label: Ljubljana
+    latitude: 46.0569
+    longitude: 14.5058
+    timezone: Europe/Ljubljana
+    units: metric
+    cache: 5

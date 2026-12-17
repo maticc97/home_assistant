@@ -1,0 +1,23 @@
+# Na vsakem pull requestu (tudi od Dependabota in od Claudea) požene scripts/check.sh.
+# Zeleno kljukico pred združitvijo PR-ja pomeni: compose in nastavitve so veljavni.
+# Ne preizkusi delovanja na pravem VM; to vidiš po ./scripts/deploy.sh.
+name: Preveri paket
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet pyyaml
+      - run: ./scripts/check.sh

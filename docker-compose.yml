@@ -1,0 +1,146 @@
+name: home-apps
+
+# Domači portal: Homepage (vstopna stran), Mealie (recepti, nakupovalni seznami),
+# Paperless-ngx (računi, dokumenti). Home Assistant že imaš, tukaj se samo poveže.
+#
+# Pravilo: baze in indeksi so na lokalnem disku VM (./data), dokumenti pa na Synologyju
+# (${NAS_MOUNT}). Baze na NFS-ju se rade pokvarijo, zato jih ponoči samo kopiramo na NAS
+# (scripts/backup.sh).
+
+services:
+  # ---------------------------------------------------------------- Homepage
+  homepage:
+    image: ghcr.io/gethomepage/homepage:v2.10.0
+    container_name: homepage
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./homepage/config:/app/config
+    environment:
+      HOMEPAGE_ALLOWED_HOSTS: ${HOMEPAGE_ALLOWED_HOSTS:?nastavi v .env}
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-Europe/Ljubljana}
+      # Vrednosti, ki jih Homepage vstavi v homepage/config/*.yaml kot {{HOMEPAGE_VAR_...}}
+      HOMEPAGE_VAR_HA_URL: ${HA_URL:?nastavi v .env}
+      HOMEPAGE_VAR_HA_TOKEN: ${HA_TOKEN:-}
+      HOMEPAGE_VAR_MEALIE_URL: ${MEALIE_URL:?nastavi v .env}
+      HOMEPAGE_VAR_MEALIE_TOKEN: ${MEALIE_API_TOKEN:-}
+      HOMEPAGE_VAR_PAPERLESS_URL: ${PAPERLESS_URL:?nastavi v .env}
+      HOMEPAGE_VAR_PAPERLESS_TOKEN: ${PAPERLESS_API_TOKEN:-}
+      HOMEPAGE_VAR_NAS_IP: ${NAS_IP:?nastavi v .env}
+      HOMEPAGE_VAR_MEDIA_VM_IP: ${MEDIA_VM_IP:-192.168.40.100}
+
+  # ------------------------------------------------------------------ Mealie
+  mealie:
+    image: ghcr.io/mealie-recipes/mealie:v3.33.0
+    container_name: mealie
+    restart: unless-stopped
+    ports:
+      - "9925:9000"
+    depends_on:
+      mealie-db:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 1000M # Python rad zaseda več, kot rabi
+    volumes:
+      - ./data/mealie:/app/data
+    environment:
+      ALLOW_SIGNUP: "false"
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-Europe/Ljubljana}
+      BASE_URL: ${MEALIE_URL:?nastavi v .env}
+      DB_ENGINE: postgres
+      POSTGRES_USER: mealie
+      POSTGRES_PASSWORD: ${MEALIE_DB_PASSWORD:?nastavi v .env}
+      POSTGRES_SERVER: mealie-db
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: mealie
+
+  mealie-db:
+    image: postgres:17
+    container_name: mealie-db
+    restart: unless-stopped
+    volumes:
+      - ./data/mealie-db:/var/lib/postgresql/data
+    environment:
+      POSTGRES_USER: mealie
+      POSTGRES_PASSWORD: ${MEALIE_DB_PASSWORD:?nastavi v .env}
+      POSTGRES_DB: mealie
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mealie -d mealie"]
+      interval: 30s
+      timeout: 20s
+      retries: 5
+
+  # --------------------------------------------------------- Paperless-ngx
+  paperless:
+    image: ghcr.io/paperless-ngx/paperless-ngx:3.3.4
+    container_name: paperless
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    depends_on:
+      paperless-db:
+        condition: service_healthy
+      paperless-redis:
+        condition: service_started
+    volumes:
+      # lokalno: indeks za iskanje, model za samodejno označevanje
+      - ./data/paperless:/usr/src/paperless/data
+      # Synology (NFS): dokumenti, mapa za uvoz, izvoz
+      - ${NAS_MOUNT:?nastavi v .env}/paperless/media:/usr/src/paperless/media
+      - ${NAS_MOUNT}/paperless/consume:/usr/src/paperless/consume
+      - ${NAS_MOUNT}/paperless/export:/usr/src/paperless/export
+    environment:
+      USERMAP_UID: ${PUID:-1000}
+      USERMAP_GID: ${PGID:-1000}
+      PAPERLESS_URL: ${PAPERLESS_URL:?nastavi v .env}
+      PAPERLESS_SECRET_KEY: ${PAPERLESS_SECRET_KEY:?nastavi v .env}
+      PAPERLESS_TIME_ZONE: ${TZ:-Europe/Ljubljana}
+      PAPERLESS_ADMIN_USER: ${PAPERLESS_ADMIN_USER:?nastavi v .env}
+      PAPERLESS_ADMIN_PASSWORD: ${PAPERLESS_ADMIN_PASSWORD:?nastavi v .env}
+      # Baza (v3 zahteva izrecen PAPERLESS_DBENGINE)
+      PAPERLESS_DBENGINE: postgresql
+      PAPERLESS_DBHOST: paperless-db
+      PAPERLESS_DBNAME: paperless
+      PAPERLESS_DBUSER: paperless
+      PAPERLESS_DBPASS: ${PAPERLESS_DB_PASSWORD:?nastavi v .env}
+      PAPERLESS_REDIS: redis://paperless-redis:6379
+      # OCR v slovenščini in angleščini
+      PAPERLESS_OCR_LANGUAGE: slv+eng
+      PAPERLESS_OCR_LANGUAGES: slv
+      # NFS ne sporoča sprememb (inotify), zato mapo za uvoz preverja na 30 s
+      PAPERLESS_CONSUMER_POLLING_INTERVAL: 30
+      # Datoteke na Synologyju bodo urejene kot 2026/Elektra/Racun-november.pdf
+      PAPERLESS_FILENAME_FORMAT: "{{ created_year }}/{{ correspondent }}/{{ title }}"
+      PAPERLESS_FILENAME_FORMAT_REMOVE_NONE: "true"
+      # Če boš Paperless postavil za reverse proxy, odkomentiraj in vpiši IP proxyja:
+      # PAPERLESS_TRUSTED_PROXIES: 172.17.70.10
+
+  paperless-db:
+    image: postgres:17
+    container_name: paperless-db
+    restart: unless-stopped
+    volumes:
+      - ./data/paperless-db:/var/lib/postgresql/data
+    environment:
+      POSTGRES_USER: paperless
+      POSTGRES_PASSWORD: ${PAPERLESS_DB_PASSWORD:?nastavi v .env}
+      POSTGRES_DB: paperless
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U paperless -d paperless"]
+      interval: 30s
+      timeout: 20s
+      retries: 5
+
+  paperless-redis:
+    image: redis:7
+    container_name: paperless-redis
+    restart: unless-stopped
+    volumes:
+      - ./data/paperless-redis:/data

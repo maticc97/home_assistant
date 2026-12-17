@@ -1,0 +1,25 @@
+---
+# Homepage: https://gethomepage.dev/configs/settings/
+title: Naš dom
+# Vmesnik v slovenščini. Prevod je v slikah Homepage (public/locales/sl), a je
+# preveden le približno polovica nizov: neprevedeni ostanejo angleški. Imena
+# ploščic in opisi so tvoji (services.yaml), zato so vedno v slovenščini.
+language: sl
+theme: light
+color: emerald
+headerStyle: clean
+statusStyle: dot
+hideVersion: true
+useEqualHeights: true
+
+# Imena skupin morajo biti enaka kot v services.yaml
+layout:
+  Dom:
+    style: row
+    columns: 3
+  Hrana in dokumenti:
+    style: row
+    columns: 3
+  Datoteke in mediji:
+    style: row
+    columns: 3

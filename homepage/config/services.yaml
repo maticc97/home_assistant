@@ -1,0 +1,57 @@
+---
+# Vrednosti {{HOMEPAGE_VAR_...}} pridejo iz .env prek docker-compose.yml.
+# Dokumentacija widgetov: https://gethomepage.dev/widgets/
+
+- Dom:
+    - Home Assistant:
+        icon: home-assistant.png
+        href: "{{HOMEPAGE_VAR_HA_URL}}"
+        description: Luči, senzorji, IR paneli
+        siteMonitor: "{{HOMEPAGE_VAR_HA_URL}}"
+        widget:
+          type: homeassistant
+          url: "{{HOMEPAGE_VAR_HA_URL}}"
+          key: "{{HOMEPAGE_VAR_HA_TOKEN}}"
+          fields: ["lights_on", "switches_on", "people_home"]
+          # Namesto "fields" lahko prikažeš svoje senzorje (največ 4). Ko je "fields"
+          # nastavljen, "custom" ne deluje, zato eno ali drugo:
+          # custom:
+          #   - state: sensor.dnevna_soba_temperatura
+          #     label: Dnevna soba
+          #   - state: sensor.spalnica_vlaga
+          #     label: Vlaga spalnica
+
+- Hrana in dokumenti:
+    - Mealie:
+        icon: mealie.png
+        href: "{{HOMEPAGE_VAR_MEALIE_URL}}"
+        description: Recepti, nakupovalni seznam, načrt obrokov
+        siteMonitor: "{{HOMEPAGE_VAR_MEALIE_URL}}"
+        widget:
+          type: mealie
+          url: "{{HOMEPAGE_VAR_MEALIE_URL}}"
+          key: "{{HOMEPAGE_VAR_MEALIE_TOKEN}}"
+          version: 2 # za Mealie v2 in novejše
+          fields: ["recipes", "tags"] # "users" in "categories" nista prevedena v slovenščino
+    - Paperless-ngx:
+        icon: paperless-ngx.png
+        href: "{{HOMEPAGE_VAR_PAPERLESS_URL}}"
+        description: Računi, pogodbe, garancije
+        siteMonitor: "{{HOMEPAGE_VAR_PAPERLESS_URL}}"
+        widget:
+          type: paperlessngx
+          url: "{{HOMEPAGE_VAR_PAPERLESS_URL}}"
+          key: "{{HOMEPAGE_VAR_PAPERLESS_TOKEN}}"
+          fields: ["total", "inbox"]
+
+- Datoteke in mediji:
+    - Synology:
+        icon: mdi-nas
+        href: "http://{{HOMEPAGE_VAR_NAS_IP}}:5000"
+        description: Datoteke in fotografije
+        siteMonitor: "http://{{HOMEPAGE_VAR_NAS_IP}}:5000"
+    - Mediji:
+        icon: mdi-play-box-multiple
+        href: "http://{{HOMEPAGE_VAR_MEDIA_VM_IP}}:3000"
+        description: Plex in ostalo
+        siteMonitor: "http://{{HOMEPAGE_VAR_MEDIA_VM_IP}}:3000"

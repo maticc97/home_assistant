@@ -1,0 +1,7 @@
+# Gesla in žetoni: samo na VM, nikoli v Git
+.env
+
+# Baze in podatki aplikacij: samo na VM (kopije so na NAS-u)
+data/
+
+*.log

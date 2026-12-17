@@ -1,0 +1,23 @@
+# Kartice za Home Assistant dashboard (Uredi dashboard > Dodaj kartico > Ročno).
+# Imena entitet so primer: pravi imeni najdeš v Nastavitve > Naprave in storitve >
+# Entitete (išči "mealie"). Ime je odvisno od imena seznama v Mealie.
+
+# 1) Skupni nakupovalni seznam (isti seznam kot v Mealie)
+type: todo-list
+entity: todo.mealie_shopping_list
+title: Nakupovanje
+
+---
+# 2) Kaj je za večerjo (načrt obrokov iz Mealie)
+type: calendar
+title: Obroki
+entities:
+  - calendar.mealie_dinner
+initial_view: listWeek
+
+---
+# 3) Opravila (lokalni seznam v HA: Nastavitve > Naprave in storitve > Dodaj
+#    integracijo > "Local To-do"). Žena in ti ju urejata v aplikaciji HA.
+type: todo-list
+entity: todo.opravila
+title: Opravila

@@ -1,0 +1,11 @@
+---
+- Navodila:
+    - Home Assistant:
+        - abbr: HA
+          href: https://www.home-assistant.io/docs/
+    - Mealie:
+        - abbr: ME
+          href: https://docs.mealie.io/
+    - Paperless-ngx:
+        - abbr: PA
+          href: https://docs.paperless-ngx.com/

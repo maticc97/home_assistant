@@ -1,0 +1,19 @@
+# Dependabot vsak teden preveri verzije v docker-compose.yml in odpre pull request,
+# če je izšla nova. Nič se ne združi samo: PR prebereš, združiš in na VM zaženeš
+# scripts/deploy.sh (glej NAVODILA.md, poglavje Posodabljanje).
+version: 2
+updates:
+  - package-ecosystem: docker-compose
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: saturday
+      time: "07:00"
+      timezone: Europe/Ljubljana
+    open-pull-requests-limit: 5
+    ignore:
+      # Skok na novo glavno verzijo baze zahteva ročno migracijo (dump in obnovitev).
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+      - dependency-name: redis
+        update-types: ["version-update:semver-major"]
