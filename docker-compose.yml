@@ -1,7 +1,7 @@
 name: home-apps
 
-# Domači portal: Homepage (vstopna stran), Mealie (recepti, nakupovalni seznami),
-# Paperless-ngx (računi, dokumenti). Home Assistant že imaš, tukaj se samo poveže.
+# Domači portal: Homepage (vstopna stran), Home Assistant (naprave iz Smart Life prek
+# Tuya oblaka), Mealie (recepti, nakupovalni seznami), Paperless-ngx (računi, dokumenti).
 #
 # Pravilo: baze in indeksi so na lokalnem disku VM (./data), dokumenti pa na Synologyju
 # (${NAS_MOUNT}). Baze na NFS-ju se rade pokvarijo, zato jih ponoči samo kopiramo na NAS
@@ -31,6 +31,22 @@ services:
       HOMEPAGE_VAR_PAPERLESS_TOKEN: ${PAPERLESS_API_TOKEN:-}
       HOMEPAGE_VAR_NAS_IP: ${NAS_IP:?nastavi v .env}
       HOMEPAGE_VAR_MEDIA_VM_IP: ${MEDIA_VM_IP:-192.168.40.100}
+
+  # ---------------------------------------------------------- Home Assistant
+  # Kontejner brez Supervisorja in dodatkov (add-onov). Naprave iz Smart Life pridejo prek
+  # vgrajene integracije Tuya (samo oblak, prijava s QR kodo). Konfiguracija je lokalno v
+  # ./data/homeassistant; kopija je v scripts/backup.sh. Vrata 8123 so na VM, ker je
+  # network_mode: host (tako HA priporoča sam, da lahko pozneje odkriva naprave v omrežju).
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:2026.12.2
+    container_name: homeassistant
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./data/homeassistant:/config
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      TZ: ${TZ:-Europe/Ljubljana}
 
   # ------------------------------------------------------------------ Mealie
   mealie:

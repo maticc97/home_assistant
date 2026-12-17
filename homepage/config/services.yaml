@@ -6,7 +6,7 @@
     - Home Assistant:
         icon: home-assistant.png
         href: "{{HOMEPAGE_VAR_HA_URL}}"
-        description: Luči, senzorji, IR paneli
+        description: Luči in senzorji iz Smart Life
         siteMonitor: "{{HOMEPAGE_VAR_HA_URL}}"
         widget:
           type: homeassistant
