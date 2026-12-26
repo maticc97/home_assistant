@@ -38,7 +38,7 @@ services:
   # ./data/homeassistant; kopija je v scripts/backup.sh. Vrata 8123 so na VM, ker je
   # network_mode: host (tako HA priporoča sam, da lahko pozneje odkriva naprave v omrežju).
   homeassistant:
-    image: ghcr.io/home-assistant/home-assistant:2026.12.2
+    image: ghcr.io/home-assistant/home-assistant:2026.12.3
     container_name: homeassistant
     restart: unless-stopped
     network_mode: host
